@@ -1,0 +1,322 @@
+{
+  "name": "BrightWave - Client Onboarding Automation",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "documentId": {
+          "__rl": true,
+          "value": "1MQ0hMLqVeBNKLOdJ59p-XogaJLRK7DYJvq48viQ1oNA",
+          "mode": "list",
+          "cachedResultName": "Client Onboarding Form — BrightWave Digital (Responses)",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1MQ0hMLqVeBNKLOdJ59p-XogaJLRK7DYJvq48viQ1oNA/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1231120715,
+          "mode": "list",
+          "cachedResultName": "Form Responses 1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1MQ0hMLqVeBNKLOdJ59p-XogaJLRK7DYJvq48viQ1oNA/edit#gid=1231120715"
+        },
+        "event": "rowAdded",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheetsTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "06e43a2c-6c9a-42ca-9021-2ca21720f7a1",
+      "name": "Google Sheets Trigger",
+      "credentials": {
+        "googleSheetsTriggerOAuth2Api": {
+          "id": "I4WZGLrOmVBrLutU",
+          "name": "Google Sheets Trigger account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "team": "1100320000025192",
+        "space": "1100320000107212",
+        "folderless": true,
+        "list": "1100320000140812",
+        "name": "={{ 'Review Requirements - ' + $json.client_name }}",
+        "additionalFields": {
+          "assignees": [
+            252166417
+          ],
+          "content": "= {{   \"Client: \" + $json.client_name +   \"\\nCompany: \" + $json.company_name +   \"\\nEmail: \" + $json.client_email +   \"\\nService: \" + $json.service_required +   \"\\nBudget: \" + $json.project_budget +   \"\\nStart Date: \" + $json.project_start_date +   \"\\nNotes: \" + ($json[\"Additional Notes\"] || \"None\") }}",
+          "dueDate": "={{ $now.plus({ days: 1 }).toMillis() }}\n",
+          "dueDateTime": true
+        }
+      },
+      "type": "n8n-nodes-base.clickUp",
+      "typeVersion": 1,
+      "position": [
+        832,
+        -240
+      ],
+      "id": "28edef67-004a-469d-9069-e2371437b6c2",
+      "name": "Create a task",
+      "credentials": {
+        "clickUpOAuth2Api": {
+          "id": "Z3K7m6mFEnUUPnr4",
+          "name": "ClickUp account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1MQ0hMLqVeBNKLOdJ59p-XogaJLRK7DYJvq48viQ1oNA",
+          "mode": "list",
+          "cachedResultName": "Client Onboarding Form — BrightWave Digital (Responses)",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1MQ0hMLqVeBNKLOdJ59p-XogaJLRK7DYJvq48viQ1oNA/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 978647061,
+          "mode": "list",
+          "cachedResultName": "Client Registry",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1MQ0hMLqVeBNKLOdJ59p-XogaJLRK7DYJvq48viQ1oNA/edit#gid=978647061"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        224,
+        0
+      ],
+      "id": "fa09e516-33fe-4d88-801d-057f1834610a",
+      "name": "Get row(s) in sheet",
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "6R6K3aZl3zXTC8mP",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst submissions = $(\"Google Sheets Trigger\").all();\nconst registry = $input.all();\n\n// Remove extra spaces from column names\nfunction cleanFields(data) {\n  const cleaned = {};\n\n  for (const [key, value] of Object.entries(data)) {\n    cleaned[key.trim()] = value;\n  }\n\n  return cleaned;\n}\n\n// Collect emails already in the Client Registry\nconst existingEmails = new Set(\n  registry\n    .map(item => cleanFields(item.json))\n    .map(row => String(row.Email || \"\").trim().toLowerCase())\n    .filter(Boolean)\n);\n\nconst results = [];\nconst seenEmails = new Set(existingEmails);\n\n// Process each form submission\nfor (const item of submissions) {\n  const data = cleanFields(item.json);\n\n  const name = String(data[\"Client Name\"] || \"\").trim();\n  const email = String(data[\"Email\"] || \"\").trim().toLowerCase();\n  const company = String(data[\"Company\"] || \"\").trim();\n  const service = String(data[\"Service Required\"] || \"\").trim();\n  const startDate = String(data[\"Project Start Date\"] || \"\").trim();\n  const budgetRaw = String(data[\"Project Budget\"] ?? \"\").trim();\n  const budget = Number(budgetRaw);\n\n  const validEmail = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email);\n  const isDuplicate = seenEmails.has(email);\n\n  let status = \"NEW\";\n  let reason = \"\";\n\n  if (\n    !name ||\n    !company ||\n    !validEmail ||\n    !service ||\n    service === \"Option 1\" ||\n    !startDate ||\n    !budgetRaw ||\n    !Number.isFinite(budget) ||\n    budget <= 0\n  ) {\n    status = \"INVALID\";\n    reason = \"Missing or invalid onboarding information\";\n  } else if (isDuplicate) {\n    status = \"DUPLICATE\";\n    reason = \"Client email already exists\";\n  } else {\n    seenEmails.add(email);\n  }\n\n  results.push({\n    json: {\n      ...data,\n      client_name: name,\n      client_email: email,\n      company_name: company,\n      service_required: service,\n      project_start_date: startDate,\n      project_budget: budget,\n      validation_status: status,\n      validation_reason: reason\n    }\n  });\n}\n\nreturn results;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        432,
+        -64
+      ],
+      "id": "40579792-7fcf-43aa-b2c7-a2c2aff6a25a",
+      "name": "Validate and Check Duplicates"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "61f3f283-465d-45ba-b6f6-58247ad59a69",
+              "leftValue": "={{ $json.validation_status }}",
+              "rightValue": "NEW",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        656,
+        -64
+      ],
+      "id": "b879a14a-2a53-4038-85f8-81c5084ed4a6",
+      "name": "Is New Client?"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1MQ0hMLqVeBNKLOdJ59p-XogaJLRK7DYJvq48viQ1oNA",
+          "mode": "list",
+          "cachedResultName": "Client Onboarding Form — BrightWave Digital (Responses)",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1MQ0hMLqVeBNKLOdJ59p-XogaJLRK7DYJvq48viQ1oNA/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 978647061,
+          "mode": "list",
+          "cachedResultName": "Client Registry",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1MQ0hMLqVeBNKLOdJ59p-XogaJLRK7DYJvq48viQ1oNA/edit#gid=978647061"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Client ID": "={{ $json.id }}",
+            "Client Name": "={{ $('Is New Client?').item.json.client_name}}",
+            "Company": "={{ $('Is New Client?').item.json.company_name }}",
+            "Email": "={{ $('Is New Client?').item.json.client_email }}",
+            "Status": "Active "
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Client ID",
+              "displayName": "Client ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Client Name",
+              "displayName": "Client Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Company",
+              "displayName": "Company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1056,
+        -240
+      ],
+      "id": "77f183e2-2ecf-4f61-85aa-b850eb0b902f",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "6R6K3aZl3zXTC8mP",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Google Sheets Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "Validate and Check Duplicates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate and Check Duplicates": {
+      "main": [
+        [
+          {
+            "node": "Is New Client?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is New Client?": {
+      "main": [
+        [
+          {
+            "node": "Create a task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create a task": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "staticData": null,
+  "pinData": {},
+  "triggerCount": 0,
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "active": false
+}
